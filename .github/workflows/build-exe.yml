@@ -30,9 +30,7 @@ jobs:
           $exePath = Join-Path (Get-Location) "dist/MillionaireQuiz.exe"
           $icoPath = Join-Path (Get-Location) "assets/quiz-icon.ico"
           $rcedit = Join-Path $env:TEMP "rcedit-x64.exe"
-          if (-not (Test-Path $rcedit)) {
-            Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile $rcedit
-          }
+          Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile $rcedit
           & $rcedit $exePath --set-icon $icoPath
 
       - name: Upload EXE artifact
