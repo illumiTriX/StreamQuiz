@@ -84,10 +84,13 @@ async function main() {
     engine.clearTimer();
     await bot.disconnect();
     io.close();
+    if (typeof server.closeAllConnections === "function") {
+      server.closeAllConnections();
+    }
     server.close(() => {
       process.exit(0);
     });
-    setTimeout(() => process.exit(0), 1200).unref();
+    setTimeout(() => process.exit(0), 600).unref();
   }
 
   function scheduleIdleExitIfNoClients() {
@@ -237,7 +240,6 @@ async function main() {
       openStudioWindow(studioUrl);
     }
 
-    // Falls niemals ein Browserfenster verbunden wird, nach 20 Sekunden sauber beenden
     setTimeout(() => {
       const connectedCount = io.engine ? io.engine.clientsCount : 0;
       if (connectedCount === 0) {
