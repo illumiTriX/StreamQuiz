@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Quiz-Show Millionär – OBS Overlay</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/audioEngine.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; padding: 0; font-family: "Segoe UI", Arial, sans-serif; color: #fff; overflow: hidden; }
+    body.bg-transparent { background: transparent; }
+    body.bg-chroma-green { background: #00FF00; }
+    body.bg-chroma-blue { background: #0000FF; }
+    body.bg-dark { background: #09102b; }
+    #viewport { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #stage { width: 1920px; height: 1080px; position: relative; transform-origin: center center; flex-shrink: 0; }
+    .top-bar { position: absolute; top: 36px; left: 60px; right: 60px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+    .pill { background: rgba(11, 20, 56, 0.94); border: 2px solid #60a5fa; border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 700; }
+    .pool-box { width: 520px; background: rgba(11, 20, 56, 0.94); border: 2px solid #f59e0b; border-radius: 16px; padding: 12px 20px; }
+    .pool-header { display: flex; justify-content: space-between; font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .bar-bg { width: 100%; height: 14px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); width: 0%; transition: width 0.25s ease; }
+    .quiz-stage { position: absolute; bottom: 48px; left: 80px; right: 80px; display: none; }
+    .question-box { background: linear-gradient(180deg, #101d4d 0%, #09102b 100%); border: 3px solid #60a5fa; border-radius: 22px; padding: 28px 38px; font-size: 34px; font-weight: 700; text-align: center; margin-bottom: 22px; }
+    .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+    .ans { background: linear-gradient(90deg, #0d1942 0%, #172a6b 100%); border: 2px solid #3b82f6; border-radius: 16px; padding: 18px 24px; font-size: 26px; display: flex; justify-content: space-between; align-items: center; }
+    .ans .letter { color: #fbbf24; font-weight: 800; margin-right: 12px; }
+    .ans.eliminated { opacity: 0.15; }
+    .ans.correct { background: linear-gradient(90deg, #065f46 0%, #10b981 100%); border-color: #6ee7b7; }
+    .podium-stage { position: absolute; inset: 120px 220px; background: rgba(9, 16, 43, 0.96); border: 3px solid #fbbf24; border-radius: 24px; padding: 36px 48px; display: none; }
+    .podium-title { text-align: center; font-size: 40px; font-weight: 800; color: #fbbf24; margin-bottom: 24px; }
+    .podium-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
+    .podium-row { display: flex; justify-content: space-between; background: #142256; border: 1px solid #3b82f6; border-radius: 12px; padding: 14px 20px; font-size: 24px; }
+  </style>
+</head>
+<body class="bg-transparent">
+  <div id="viewport">
+    <div id="stage">
+      <div class="top-bar">
+        <div class="pill" id="metaPill">Bereit für Quiz-Show...</div>
+        <div class="pill" id="timerPill">⏱️ --s</div>
+        <div class="pool-box">
+          <div class="pool-header"><span id="poolLabel">🃏 Joker-Pool</span><span id="poolValue">0 / 2000</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="poolBar"></div></div>
+        </div>
+      </div>
+      <div class="quiz-stage" id="quizStage">
+        <div class="question-box" id="questionText"></div>
+        <div class="answers-grid">
+          <div class="ans" id="ans-A"><div><span class="letter">A:</span><span id="text-A"></span></div><span id="pct-A"></span></div>
+          <div class="ans" id="ans-B"><div><span class="letter">B:</span><span id="text-B"></span></div><span id="pct-B"></span></div>
+          <div class="ans" id="ans-C"><div><span class="letter">C:</span><span id="text-C"></span></div><span id="pct-C"></span></div>
+          <div class="ans" id="ans-D"><div><span class="letter">D:</span><span id="text-D"></span></div><span id="pct-D"></span></div>
+        </div>
+      </div>
+      <div class="podium-stage" id="podiumStage">
+        <div class="podium-title">🏆 PODIUM – PLATZ 1 BIS 10 🏆</div>
+        <div class="podium-list" id="podiumList"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const socket = io({ transports: ["polling", "websocket"], upgrade: true });
+    const audio = new window.QuizAudioEngine();
+
+    function fitStage() {
+      const stage = document.getElementById("stage");
+      const w = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 1280);
+      const h = Math.max(240, window.innerHeight || document.documentElement.clientHeight || 720);
+      stage.style.transform = `scale(${Math.min(w / 1920, h / 1080) || 1})`;
+    }
+    window.addEventListener("resize", fitStage);
+    window.addEventListener("DOMContentLoaded", fitStage);
+    window.addEventListener("pointerdown", () => audio.ensureContext(), { once: true });
+    fitStage();
+
+    function renderPublicState(st) {
+      fitStage();
+      if (!st) return;
+      document.body.className = `bg-${st.overlayBackground || "transparent"}`;
+      if (st.audio) audio.setSettings(st.audio);
+      if (st.lastSoundEvent) audio.handleStateEvent(st.lastSoundEvent);
+      if (st.phase === "voting") audio.startSuspenseMusic();
+      else audio.stopMusic();
+
+      document.getElementById("timerPill").textContent = `⏱️ ${st.timerRemaining ?? "--"}s`;
+      const cur = st.pool?.current || 0;
+      const tgt = Math.max(1, st.pool?.target || 2000);
+      document.getElementById("poolBar").style.width = `${Math.min(100, Math.round((cur / tgt) * 100))}%`;
+      document.getElementById("poolValue").textContent = `${cur} / ${tgt}`;
+
+      const quizStage = document.getElementById("quizStage");
+      const podiumStage = document.getElementById("podiumStage");
+      if (st.phase === "podium") {
+        quizStage.style.display = "none";
+        podiumStage.style.display = "block";
+        const rows = (st.top10 && st.top10.length) ? st.top10.slice(0, 10) : [{ username: "Noch keine Punkte", points: 0 }];
+        document.getElementById("podiumList").innerHTML = rows.map((p, i) => `<div class="podium-row"><span>#${i + 1} ${p.username}</span><span>${p.points} Pkt</span></div>`).join("");
+        return;
+      }
+      podiumStage.style.display = "none";
+      if (!st.currentQuestion || st.phase === "idle") {
+        quizStage.style.display = "none";
+        return;
+      }
+      quizStage.style.display = "block";
+      document.getElementById("metaPill").textContent = `${st.currentQuestion.categoryName} • Frage ${st.questionIndex + 1}/${st.totalQuestions}`;
+      document.getElementById("questionText").textContent = st.currentQuestion.question;
+      const showPct = st.phase === "percent_preview" || st.phase === "closed" || st.phase === "revealed";
+      for (const L of ["A", "B", "C", "D"]) {
+        document.getElementById(`text-${L}`).textContent = st.currentQuestion.answers[L];
+        document.getElementById(`pct-${L}`).textContent = showPct ? `${st.voteBreakdown?.percents?.[L] ?? 0}%` : "";
+        document.getElementById(`ans-${L}`).classList.toggle("eliminated", (st.eliminated || []).includes(L));
+        document.getElementById(`ans-${L}`).classList.toggle("correct", st.phase === "revealed" && st.currentQuestion.correct === L);
+      }
+    }
+
+    socket.on("state:public", renderPublicState);
+    fetch("/api/bootstrap").then((r) => r.json()).then((d) => d.publicState && renderPublicState(d.publicState)).catch(() => {});
+  </script>
+</body>
+</html>
