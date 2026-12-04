@@ -36,7 +36,12 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile $rcedit
           & $rcedit $exePath --set-icon $icoPath
           if ($LASTEXITCODE -ne 0) { throw "rcedit fehlgeschlagen mit Code $LASTEXITCODE" }
-          & $rcedit $exePath --get-icon
+
+          Add-Type -AssemblyName System.Drawing
+          $extracted = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
+          if ($null -eq $extracted) { throw "Icon konnte aus EXE nicht ausgelesen werden" }
+          Write-Output "Icon erfolgreich eingebettet (Größe: $($extracted.Width)x$($extracted.Height))"
+          $extracted.Dispose()
 
       - name: Create ready-to-run standalone ZIP with EXE
         shell: pwsh
