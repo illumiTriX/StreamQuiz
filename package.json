@@ -14,7 +14,7 @@
     "tmi.js": "^1.8.5"
   },
   "devDependencies": {
-    "@yao-pkg/pkg": "^5.11.5"
+    "@yao-pkg/pkg": "^5.16.1"
   },
   "pkg": {
     "scripts": [
@@ -22,10 +22,7 @@
     ],
     "assets": [
       "public/**/*",
-      "assets/**/*",
-      "node_modules/express/**/*",
-      "node_modules/socket.io/**/*",
-      "node_modules/tmi.js/**/*"
+      "assets/**/*"
     ],
     "outputPath": "dist"
   }
