@@ -19,7 +19,7 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
       - name: Prepare patched base Node binary with icon for pkg
         shell: pwsh
@@ -31,7 +31,6 @@ jobs:
           $icoPath = Join-Path (Get-Location) "assets/quiz-icon.ico"
           if (-not (Test-Path $icoPath)) { throw "ICO nicht gefunden: $icoPath" }
 
-          # Einmal mit pkg starten, damit das Basis-Binary in PKG_CACHE_PATH geladen wird
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
           npx --yes @yao-pkg/pkg@5.16.1 . --targets node20-win-x64 --output dist/_warmup.exe
           Remove-Item "dist/_warmup.exe" -Force -ErrorAction SilentlyContinue
