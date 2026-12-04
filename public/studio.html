@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Quiz-Show Millionär – Studio</title>
+  <link rel="icon" type="image/png" href="/assets/quiz-icon.png" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/audioEngine.js"></script>
+  <style>
+    body { font-family: Segoe UI, Arial, sans-serif; background: #0d1326; color: #eef2ff; margin: 0; padding: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .card { background: #16203d; border: 1px solid #2b3c6b; border-radius: 10px; padding: 16px; }
+    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; margin: 3px; }
+    button.ok { background: #059669; }
+    button.warn { background: #d97706; }
+    button.danger { background: #dc2626; }
+    button.ghost { background: #334155; }
+    button.risk { background: #9333ea; }
+    input, select { width: 100%; box-sizing: border-box; background: #0d1326; color: #fff; border: 1px solid #334155; border-radius: 6px; padding: 8px; margin-bottom: 10px; }
+    input[type="range"] { padding: 0; margin: 4px 0 10px 0; accent-color: #3b82f6; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #1e293b; font-size: 13px; }
+    .status-ok { color: #34d399; font-weight: 700; margin-top: 6px; min-height: 20px; }
+    .status-err { color: #f87171; font-weight: 700; margin-top: 6px; min-height: 20px; }
+    .small { font-size: 12px; color: #94a3b8; }
+    .subbox { margin-top: 10px; background: #101830; border: 1px solid #253561; border-radius: 8px; padding: 10px; }
+    .sound-slot-row { display: grid; grid-template-columns: 155px 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+    .sound-slot-row select { margin-bottom: 0; padding: 6px; }
+    .sound-slot-row button { margin: 0; padding: 6px 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #25335c; }
+    a { color: #60a5fa; }
+  </style>
+</head>
+<body>
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <img src="/assets/quiz-icon.png" alt="Icon" width="44" height="44" style="border-radius:10px;" />
+      <div>
+        <h1 style="margin:0;">🎛️ Quiz-Show Millionär – Studio</h1>
+        <div class="small">OBS Overlay: <strong id="overlayLink"></strong></div>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+      <span class="badge" id="phaseBadge">Phase: idle</span>
+      <label class="badge" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+        <input type="checkbox" id="studioMonitorAudioCheck" checked style="width:auto; margin:0;" /> 🔊 Ton im Studio
+      </label>
+      <button class="ghost" id="globalRefreshBtn" onclick="refreshEverything()">🔄 Refresh (Listen, Dateien & Sounds)</button>
+      <button class="danger" onclick="shutdownApp()">🛑 Beenden</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🎬 Live-Regie, Streamer & Schnell-Test</h2>
+      <div class="row">
+        <div>
+          <label>Fragenanzahl</label>
+          <input id="roundCount" type="number" min="1" max="50" value="10" />
+        </div>
+        <div>
+          <label>Aktive Datei / Liste</label>
+          <select id="activeFileSelect"></select>
+        </div>
+      </div>
+      <label>Kategorien</label>
+      <select id="categorySelect" multiple size="3"></select>
+      <div>
+        <button class="ok" onclick="startRound()">🎲 Runde starten</button>
+        <button onclick="socket.emit('voting:start')">⏱️ Voting starten</button>
+        <button class="warn" onclick="socket.emit('voting:close')">🛑 Voting schließen</button>
+        <button class="ok" onclick="socket.emit('answer:reveal')">✅ Auflösung</button>
+        <button onclick="socket.emit('question:next')">➡️ Nächste</button>
+        <button class="ghost" id="podiumToggleBtn" onclick="togglePodium()">🏆 Platz 1–10 Podium anzeigen</button>
+      </div>
+      <div id="studioQuestionPreview" class="small" style="margin-top:8px;"></div>
+
+      <div class="subbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <span class="small" style="color:#fbbf24;"><strong>🎙️ Streamer live mitspielen (<span id="streamerPlayName">Streamer</span>):</strong></span>
+          <span class="badge" id="streamerPlayStats">0 Pkt • Streak 0 • Richtige 0</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:6px;">
+          <label style="display:flex; align-items:center; gap:6px; font-size:13px; margin:0;">
+            <input type="checkbox" id="streamerRiskCheck" style="width:auto; margin:0;" /> !risk aktiv
+          </label>
+          <span class="small" id="streamerVoteBadge">Aktueller Tipp: keiner</span>
+        </div>
+        <div>
+          <button class="ok" onclick="runStreamerVote('A')">Streamer A</button>
+          <button class="ok" onclick="runStreamerVote('B')">Streamer B</button>
+          <button class="ok" onclick="runStreamerVote('C')">Streamer C</button>
+          <button class="ok" onclick="runStreamerVote('D')">Streamer D</button>
+          <button class="risk" onclick="runStreamerPool(250)">+ !pool 250</button>
+        </div>
+      </div>
+
+      <div class="subbox">
+        <div class="small" style="color:#cbd5e1; margin-bottom:6px;"><strong>🧪 Schnell-Test ohne Chat:</strong></div>
+        <div class="row">
+          <input id="testUserInput" value="TestFan1" placeholder="Tester-Name" />
+          <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+            <input type="checkbox" id="testRiskCheck" style="width:auto;" /> !risk aktiv
+          </label>
+        </div>
+        <div>
+          <button class="ghost" onclick="runTestVote('A')">Vote A</button>
+          <button class="ghost" onclick="runTestVote('B')">Vote B</button>
+          <button class="ghost" onclick="runTestVote('C')">Vote C</button>
+          <button class="ghost" onclick="runTestVote('D')">Vote D</button>
+          <button class="risk" onclick="runTestPool(250)">+ !pool 250</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🤖 KI-Generator (Separater API-Key pro Modell)</h2>
+      <label>KI-Modus</label>
+      <select id="aiMode" onchange="toggleAiFields()">
+        <option value="free-cloud">Kostenlose Online-Modelle (Free Tier)</option>
+        <option value="local">Lokales Modell (Ollama / LM Studio)</option>
+      </select>
+
+      <div id="freeCloudBox">
+        <label>Modell wählen (jedes Modell speichert seinen eigenen API-Key)</label>
+        <select id="freeModelSelect" onchange="updateKeyInfo()"></select>
+        <div class="small" id="keyInfoBox" style="margin-bottom:8px;"></div>
+        <label>Separater API-Key für das aktuell gewählte Modell</label>
+        <input id="aiApiKey" type="password" oninput="stashCurrentModelKey()" placeholder="API-Key für dieses Modell..." />
+      </div>
+
+      <div id="localAiBox" style="display:none;">
+        <label>Lokaler Endpunkt</label>
+        <input id="aiLocalUrl" value="http://localhost:11434/v1/chat/completions" />
+        <label>Lokaler Modellname</label>
+        <input id="aiLocalModel" value="llama3.2" />
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Thema</label>
+          <input id="aiTopic" placeholder="z. B. Weltraum" />
+        </div>
+        <div>
+          <label>Schwierigkeit (1–5)</label>
+          <input id="aiDifficulty" type="number" min="1" max="5" value="2" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Anzahl Fragen</label>
+          <input id="aiCount" type="number" min="1" max="15" value="5" />
+        </div>
+        <div>
+          <label>Ziel-Kategorie</label>
+          <select id="aiTargetCategory"></select>
+        </div>
+      </div>
+      <label>Dateiname (neu oder bestehend)</label>
+      <input id="aiSaveFileName" placeholder="z. B. ki-fragen.json" />
+
+      <button onclick="saveAiOnly('aiStatus')">💾 Separaten Key speichern</button>
+      <button class="ok" onclick="runAiGenerate()">✨ Fragen generieren</button>
+      <div id="aiStatus" class="status-ok"></div>
+      <div id="aiPreviewList" class="small"></div>
+    </div>
+
+    <div class="card">
+      <h2>🎙️ Streamer, Plattformen & 🔊 MP3-Sounds</h2>
+      <label>Streamer-Name</label>
+      <input id="streamerNameInput" oninput="updateStreamerLabel()" placeholder="Wird automatisch mit Twitch-Kanal synchronisiert" />
+      <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+        <input type="checkbox" id="autoTwitchStreamerCheck" checked style="width:auto;" /> Automatisch Twitch-Kanalnamen übernehmen
+      </label>
+
+      <div class="subbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong class="small" style="color:#cbd5e1;">Twitch</strong>
+          <span class="small" id="status-twitch">Deaktiviert</span>
+        </div>
+        <div class="row">
+          <div>
+            <label>Twitch-Kanal</label>
+            <input id="twitchChannel" oninput="syncStreamerFromTwitch()" placeholder="dein_kanal" />
+          </div>
+          <div style="display:flex; align-items:flex-end; padding-bottom:10px;">
+            <label style="margin:0;"><input type="checkbox" id="twitchEnabled" style="width:auto;" /> Twitch aktivieren</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="subbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong class="small" style="color:#cbd5e1;">YouTube LiveChat</strong>
+          <span class="small" id="status-youtube">Deaktiviert</span>
+        </div>
+        <div class="row">
+          <div>
+            <label>YouTube Video-ID</label>
+            <input id="ytVideoId" placeholder="z. B. dQw4w9WgXcQ" />
+          </div>
+          <div>
+            <label>YouTube Data API-Key</label>
+            <input id="ytApiKey" type="password" placeholder="AIza..." />
+          </div>
+        </div>
+        <label style="margin:0;"><input type="checkbox" id="ytEnabled" style="width:auto;" /> YouTube aktivieren</label>
+      </div>
+
+      <div class="subbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong class="small" style="color:#cbd5e1;">Custom Chat-Bridge (JSON Poll-URL)</strong>
+          <span class="small" id="status-custom">Deaktiviert</span>
+        </div>
+        <label>Poll-URL</label>
+        <input id="customPollUrl" placeholder="http://localhost:8080/messages" />
+        <label style="margin:0;"><input type="checkbox" id="customEnabled" style="width:auto;" /> Custom Bridge aktivieren</label>
+      </div>
+
+      <div class="subbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong class="small" style="color:#cbd5e1;">🔊 Lautstärke & MP3-Sound-Regler</strong>
+          <button class="ghost" onclick="refreshEverything()" style="padding:2px 8px;">🔄 MP3s neu laden</button>
+        </div>
+        <div class="row">
+          <div>
+            <label>Effekte (SFX): <span id="sfxVolLabel">75%</span></label>
+            <input id="sfxVolumeRange" type="range" min="0" max="100" value="75" oninput="onLiveAudioSliderChange()" />
+            <label style="margin:0;"><input type="checkbox" id="sfxMutedCheck" onchange="onLiveAudioSliderChange()" style="width:auto;" /> SFX stumm</label>
+          </div>
+          <div>
+            <label>Musik: <span id="musicVolLabel">25%</span></label>
+            <input id="musicVolumeRange" type="range" min="0" max="100" value="25" oninput="onLiveAudioSliderChange()" />
+            <label style="margin:0;"><input type="checkbox" id="musicMutedCheck" onchange="onLiveAudioSliderChange()" style="width:auto;" /> Musik stumm</label>
+          </div>
+        </div>
+
+        <div class="small" style="margin:8px 0;">Ordner: <code id="soundsFolderPath">quiz-data/sounds</code></div>
+        <div id="soundSlotsContainer"></div>
+      </div>
+
+      <button style="margin-top:10px;" onclick="saveAllSettings('audioStatus')">💾 Einstellungen speichern</button>
+      <div id="audioStatus" class="status-ok"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🏅 Platz 1 – 10</h2>
+    <table>
+      <thead><tr><th>Platz</th><th>Teilnehmer</th><th>Punkte</th><th>Streak</th><th>Richtige</th></tr></thead>
+      <tbody id="top10Body"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const socket = io();
+    const audio = new window.QuizAudioEngine();
+    let appData = { freeModels: [], questionsData: { categories: [] }, questionFiles: [], availableMp3Files: [] };
+    let aiKeysMap = {};
+    let currentSelectedModelId = "";
+    let lastAiQuestions = [];
+    let currentPhase = "idle";
+
+    document.getElementById("overlayLink").textContent = `${location.origin}/overlay`;
+    window.addEventListener("pointerdown", () => audio.ensureContext(), { once: true });
+
+    function setStatus(id, msg, err = false) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = err ? "status-err" : "status-ok";
+      el.textContent = msg;
+    }
+
+    function togglePodium() {
+      socket.emit(currentPhase === "podium" ? "podium:hide" : "podium:show");
+    }
+
+    function updateStreamerLabel() {
+      const val = (document.getElementById("streamerNameInput").value || "").trim() || "Streamer";
+      document.getElementById("streamerPlayName").textContent = val;
+    }
+
+    function syncStreamerFromTwitch() {
+      const cb = document.getElementById("autoTwitchStreamerCheck");
+      const ch = (document.getElementById("twitchChannel").value || "").replace(/^#/, "").trim();
+      if (cb && cb.checked && ch) {
+        document.getElementById("streamerNameInput").value = ch;
+      }
+      updateStreamerLabel();
+    }
+
+    function startRound() {
+      const categoryIds = Array.from(document.getElementById("categorySelect").selectedOptions).map((o) => o.value);
+      const count = Number(document.getElementById("roundCount").value) || 10;
+      socket.emit("round:start", { categoryIds, count });
+    }
+
+    function runStreamerVote(choice) {
+      const username = (document.getElementById("streamerNameInput").value || "").trim() || "Streamer";
+      socket.emit("streamer:vote", {
+        username,
+        choice,
+        isRisk: document.getElementById("streamerRiskCheck").checked
+      });
+    }
+
+    function runStreamerPool(amount) {
+      const username = (document.getElementById("streamerNameInput").value || "").trim() || "Streamer";
+      socket.emit("streamer:pool", { username, amount });
+    }
+
+    function runTestVote(choice) {
+      socket.emit("test:vote", {
+        username: (document.getElementById("testUserInput").value || "").trim() || "TestFan1",
+        choice,
+        isRisk: document.getElementById("testRiskCheck").checked
+      });
+    }
+
+    function runTestPool(amount) {
+      socket.emit("test:pool", {
+        username: (document.getElementById("testUserInput").value || "").trim() || "TestFan1",
+        amount
+      });
+    }
+
+    function collectCustomFilesFromUI() {
+      const result = {};
+      for (const slot of window.QUIZ_SOUND_SLOTS || []) {
+        const sel = document.getElementById(`soundSlot-${slot.key}`);
+        result[slot.key] = sel ? sel.value : "";
+      }
+      return result;
+    }
+
+    function getAudioSettingsFromUI() {
+      return {
+        sfxVolume: Number(document.getElementById("sfxVolumeRange").value) / 100,
+        musicVolume: Number(document.getElementById("musicVolumeRange").value) / 100,
+        sfxMuted: document.getElementById("sfxMutedCheck").checked,
+        musicMuted: document.getElementById("musicMutedCheck").checked,
+        customFiles: collectCustomFilesFromUI()
+      };
+    }
+
+    function onLiveAudioSliderChange() {
+      const cfg = getAudioSettingsFromUI();
+      document.getElementById("sfxVolLabel").textContent = `${Math.round(cfg.sfxVolume * 100)}%`;
+      document.getElementById("musicVolLabel").textContent = `${Math.round(cfg.musicVolume * 100)}%`;
+      audio.setSettings(cfg);
+    }
+
+    function testSoundSlot(slotKey) {
+      onLiveAudioSliderChange();
+      audio.previewSlot(slotKey);
+    }
+
+    function renderSoundSelectors(customFiles = {}) {
+      const container = document.getElementById("soundSlotsContainer");
+      const mp3s = appData.availableMp3Files || [];
+      container.innerHTML = (window.QUIZ_SOUND_SLOTS || []).map((slot) => {
+        const cur = customFiles[slot.key] || "";
+        const opts = `<option value="">Standard (Synth)</option>` +
+          mp3s.map((f) => `<option value="${f}" ${f === cur ? "selected" : ""}>${f}</option>`).join("");
+        return `
+          <div class="sound-slot-row">
+            <span class="small" style="color:#e2e8f0;">${slot.label}</span>
+            <select id="soundSlot-${slot.key}" onchange="onLiveAudioSliderChange()">${opts}</select>
+            <button type="button" class="ghost" onclick="testSoundSlot('${slot.key}')" title="Sound testen">▶ Test</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function stashCurrentModelKey() {
+      if (!currentSelectedModelId) return;
+      aiKeysMap[currentSelectedModelId] = document.getElementById("aiApiKey").value.trim();
+    }
+
+    function updateKeyInfo() {
+      const id = document.getElementById("freeModelSelect").value;
+      if (currentSelectedModelId && currentSelectedModelId !== id) stashCurrentModelKey();
+      currentSelectedModelId = id;
+      const m = (appData.freeModels || []).find((x) => x.id === id);
+      if (!m) return;
+      document.getElementById("keyInfoBox").innerHTML = `🔑 <strong>${m.keyInfoName}:</strong> ${m.keyHint} (<a href="${m.keyInfoUrl}" target="_blank" rel="noreferrer">Key holen</a>)`;
+      const inp = document.getElementById("aiApiKey");
+      inp.value = aiKeysMap[id] || "";
+      inp.placeholder = `Separater API-Key für ${m.label}...`;
+    }
+
+    function toggleAiFields() {
+      const mode = document.getElementById("aiMode").value;
+      document.getElementById("freeCloudBox").style.display = mode === "free-cloud" ? "block" : "none";
+      document.getElementById("localAiBox").style.display = mode === "local" ? "block" : "none";
+    }
+
+    function renderCategoriesAndFiles() {
+      const fileSel = document.getElementById("activeFileSelect");
+      const filesList = appData.questionFiles?.length ? appData.questionFiles : ["questions.json"];
+      fileSel.innerHTML = filesList.map((f) => `<option value="${f}" ${f === appData.activeFileName ? "selected" : ""}>${f}</option>`).join("");
+
+      const catSel = document.getElementById("categorySelect");
+      const aiCatSel = document.getElementById("aiTargetCategory");
+      const prevCat = catSel.value;
+      const prevAiCat = aiCatSel.value;
+      const cats = appData.questionsData?.categories || [];
+      catSel.innerHTML = cats.map((c) => `<option value="${c.id}">${c.name} (${(c.questions || []).length})</option>`).join("");
+      aiCatSel.innerHTML = cats.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+      if (prevCat) catSel.value = prevCat;
+      if (prevAiCat) aiCatSel.value = prevAiCat;
+    }
+
+    async function refreshEverything() {
+      const currentSelections = collectCustomFilesFromUI();
+      appData = await (await fetch(`/api/bootstrap?t=${Date.now()}`)).json();
+      if (appData.soundsDir) document.getElementById("soundsFolderPath").textContent = appData.soundsDir;
+      const mergedSounds = { ...(appData.config?.audio?.customFiles || {}), ...currentSelections };
+      renderSoundSelectors(mergedSounds);
+      renderCategoriesAndFiles();
+      if (appData.bridgeStatus) renderBridgeStatus(appData.bridgeStatus);
+      if (appData.studioState) renderStudioState(appData.studioState);
+      setStatus("audioStatus", `✅ Refresh erledigt (${(appData.questionFiles || []).length} Listen, ${(appData.availableMp3Files || []).length} MP3s).`);
+    }
+
+    function buildAiPayload() {
+      stashCurrentModelKey();
+      const selectedModelId = document.getElementById("freeModelSelect").value;
+      const activeKey = aiKeysMap[selectedModelId] || document.getElementById("aiApiKey").value.trim();
+      return {
+        mode: document.getElementById("aiMode").value,
+        freeModelId: selectedModelId,
+        apiKey: activeKey,
+        apiKeys: { ...aiKeysMap },
+        localUrl: document.getElementById("aiLocalUrl").value.trim(),
+        localModel: document.getElementById("aiLocalModel").value.trim()
+      };
+    }
+
+    async function saveAiOnly(statusId) {
+      const aiPayload = buildAiPayload();
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ai: aiPayload })
+      });
+      const out = await res.json();
+      if (out.ok) {
+        aiKeysMap = { ...((out.config?.ai && out.config.ai.apiKeys) || aiKeysMap) };
+        setStatus(statusId, `✅ Key separat für "${aiPayload.freeModelId}" gespeichert!`);
+      } else {
+        setStatus(statusId, "❌ Speichern fehlgeschlagen.", true);
+      }
+    }
+
+    async function saveAllSettings(statusId) {
+      syncStreamerFromTwitch();
+      const audioCfg = getAudioSettingsFromUI();
+      const body = {
+        streamerName: document.getElementById("streamerNameInput").value.trim() || "Streamer",
+        autoUseTwitchChannelAsStreamer: document.getElementById("autoTwitchStreamerCheck").checked,
+        chat: {
+          twitch: {
+            enabled: document.getElementById("twitchEnabled").checked,
+            channel: document.getElementById("twitchChannel").value.trim()
+          },
+          youtube: {
+            enabled: document.getElementById("ytEnabled").checked,
+            videoId: document.getElementById("ytVideoId").value.trim(),
+            apiKey: document.getElementById("ytApiKey").value.trim()
+          },
+          custom: {
+            enabled: document.getElementById("customEnabled").checked,
+            pollUrl: document.getElementById("customPollUrl").value.trim()
+          }
+        },
+        ai: buildAiPayload(),
+        audio: audioCfg,
+        game: { questionCount: Number(document.getElementById("roundCount").value) || 10 }
+      };
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const out = await res.json();
+      if (out.ok) {
+        if (out.config?.ai?.apiKeys) aiKeysMap = { ...out.config.ai.apiKeys };
+        if (out.bridgeStatus) renderBridgeStatus(out.bridgeStatus);
+        audio.setSettings(audioCfg);
+        setStatus(statusId, "✅ Alle Einstellungen gespeichert!");
+      } else {
+        setStatus(statusId, "❌ Speichern fehlgeschlagen.", true);
+      }
+    }
+
+    async function runAiGenerate() {
+      await saveAiOnly("aiStatus");
+      setStatus("aiStatus", "⏳ Generiere Fragen mit 4 Antworten...");
+      const catId = document.getElementById("aiTargetCategory").value;
+      const catObj = (appData.questionsData?.categories || []).find((c) => c.id === catId);
+      const res = await fetch("/api/ai/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          categoryName: catObj ? catObj.name : "Allgemeinwissen",
+          topic: document.getElementById("aiTopic").value.trim() || (catObj ? catObj.name : "Quiz"),
+          difficulty: Number(document.getElementById("aiDifficulty").value) || 2,
+          count: Number(document.getElementById("aiCount").value) || 5
+        })
+      });
+      const out = await res.json();
+      if (!out.ok) return setStatus("aiStatus", "❌ " + out.error, true);
+      lastAiQuestions = out.questions;
+      setStatus("aiStatus", `✅ ${lastAiQuestions.length} Fragen generiert!`);
+      document.getElementById("aiPreviewList").innerHTML =
+        lastAiQuestions.map((q, i) => `<div><b>${i + 1}. ${q.question}</b> [${q.correct}] — A: ${q.answers.A} | B: ${q.answers.B} | C: ${q.answers.C} | D: ${q.answers.D}</div>`).join("") +
+        `<button class="ok" onclick="saveAiQuestions(false)">📄 Als NEUE Datei speichern</button>
+         <button class="ghost" onclick="saveAiQuestions(true)">➕ Bestehende Datei erweitern</button>`;
+    }
+
+    async function saveAiQuestions(mergeIntoCurrent) {
+      const catId = document.getElementById("aiTargetCategory").value || "allgemeinwissen";
+      const catName = (appData.questionsData?.categories || []).find((c) => c.id === catId)?.name || catId;
+      const typed = document.getElementById("aiSaveFileName").value.trim();
+      const fileName = mergeIntoCurrent ? (typed || appData.activeFileName || "questions.json") : (typed || `ki-fragen-${Date.now()}.json`);
+      const res = await fetch("/api/questions/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName, mergeIntoCurrent, setActive: true, data: { categories: [{ id: catId, name: catName, questions: lastAiQuestions }] } })
+      });
+      const out = await res.json();
+      if (out.ok) {
+        appData.activeFileName = out.activeFileName;
+        appData.questionsData = out.questionsData;
+        appData.questionFiles = out.questionFiles;
+        lastAiQuestions = [];
+        document.getElementById("aiPreviewList").innerHTML = "";
+        renderCategoriesAndFiles();
+        setStatus("aiStatus", `✅ Gespeichert in "${out.savedFileName}"!`);
+      }
+    }
+
+    async function shutdownApp() {
+      try { await fetch("/api/shutdown", { method: "POST" }); } catch {}
+      setTimeout(() => window.close(), 200);
+    }
+
+    function renderBridgeStatus(st) {
+      if (!st) return;
+      if (st.twitch) document.getElementById("status-twitch").textContent = st.twitch.message || "";
+      if (st.youtube) document.getElementById("status-youtube").textContent = st.youtube.message || "";
+      if (st.custom) document.getElementById("status-custom").textContent = st.custom.message || "";
+    }
+
+    async function loadBootstrap() {
+      appData = await (await fetch(`/api/bootstrap?t=${Date.now()}`)).json();
+      if (appData.soundsDir) document.getElementById("soundsFolderPath").textContent = appData.soundsDir;
+      const freeSel = document.getElementById("freeModelSelect");
+      freeSel.innerHTML = (appData.freeModels || []).map((m) => `<option value="${m.id}">${m.label}</option>`).join("");
+
+      const cfg = appData.config || {};
+      aiKeysMap = { ...((cfg.ai && cfg.ai.apiKeys) || {}) };
+      const initialModelId = cfg.ai?.freeModelId || appData.freeModels[0]?.id || "";
+      if (initialModelId && cfg.ai?.apiKey && !aiKeysMap[initialModelId]) aiKeysMap[initialModelId] = cfg.ai.apiKey;
+      currentSelectedModelId = initialModelId;
+
+      document.getElementById("aiMode").value = cfg.ai?.mode || "free-cloud";
+      freeSel.value = initialModelId;
+      document.getElementById("aiApiKey").value = aiKeysMap[initialModelId] || "";
+      document.getElementById("aiLocalUrl").value = cfg.ai?.localUrl || "http://localhost:11434/v1/chat/completions";
+      document.getElementById("aiLocalModel").value = cfg.ai?.localModel || "llama3.2";
+
+      document.getElementById("autoTwitchStreamerCheck").checked = cfg.autoUseTwitchChannelAsStreamer !== false;
+      document.getElementById("twitchChannel").value = cfg.chat?.twitch?.channel || "";
+      document.getElementById("streamerNameInput").value = cfg.streamerName || "Streamer";
+      document.getElementById("twitchEnabled").checked = Boolean(cfg.chat?.twitch?.enabled);
+
+      document.getElementById("ytVideoId").value = cfg.chat?.youtube?.videoId || "";
+      document.getElementById("ytApiKey").value = cfg.chat?.youtube?.apiKey || "";
+      document.getElementById("ytEnabled").checked = Boolean(cfg.chat?.youtube?.enabled);
+
+      document.getElementById("customPollUrl").value = cfg.chat?.custom?.pollUrl || "";
+      document.getElementById("customEnabled").checked = Boolean(cfg.chat?.custom?.enabled);
+
+      document.getElementById("roundCount").value = cfg.game?.questionCount || 10;
+
+      const sfxPct = Math.round((typeof cfg.audio?.sfxVolume === "number" ? cfg.audio.sfxVolume : 0.75) * 100);
+      const musicPct = Math.round((typeof cfg.audio?.musicVolume === "number" ? cfg.audio.musicVolume : 0.25) * 100);
+      document.getElementById("sfxVolumeRange").value = sfxPct;
+      document.getElementById("musicVolumeRange").value = musicPct;
+      document.getElementById("sfxVolLabel").textContent = `${sfxPct}%`;
+      document.getElementById("musicVolLabel").textContent = `${musicPct}%`;
+      document.getElementById("sfxMutedCheck").checked = Boolean(cfg.audio?.sfxMuted);
+      document.getElementById("musicMutedCheck").checked = Boolean(cfg.audio?.musicMuted);
+
+      renderSoundSelectors(cfg.audio?.customFiles || {});
+      audio.setSettings(getAudioSettingsFromUI());
+      updateStreamerLabel();
+      toggleAiFields();
+      updateKeyInfo();
+      renderCategoriesAndFiles();
+      if (appData.bridgeStatus) renderBridgeStatus(appData.bridgeStatus);
+      if (appData.studioState) renderStudioState(appData.studioState);
+    }
+
+    document.getElementById("activeFileSelect").addEventListener("change", async (e) => {
+      const res = await fetch("/api/questions/select-file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: e.target.value })
+      });
+      const out = await res.json();
+      if (out.ok) {
+        appData.activeFileName = out.activeFileName;
+        appData.questionsData = out.questionsData;
+        appData.questionFiles = out.questionFiles;
+        renderCategoriesAndFiles();
+        setStatus("audioStatus", `✅ Aktive Liste: ${out.activeFileName}`);
+      }
+    });
+
+    function renderStudioState(st) {
+      currentPhase = st.phase || "idle";
+      document.getElementById("podiumToggleBtn").textContent = currentPhase === "podium" ? "❌ Platz 1–10 Podium schließen" : "🏆 Platz 1–10 Podium anzeigen";
+      document.getElementById("phaseBadge").textContent = `Phase: ${st.phase} • Timer: ${st.timerRemaining}s`;
+
+      if (st.streamerName) {
+        document.getElementById("streamerPlayName").textContent = st.streamerName;
+      }
+      if (st.streamerRoundStats) {
+        const sr = st.streamerRoundStats;
+        document.getElementById("streamerPlayStats").textContent = `${sr.points || 0} Pkt • Streak ${sr.streak || 0} • Richtige ${sr.correctCount || 0}`;
+      }
+      const sv = st.streamerCurrentVote;
+      document.getElementById("streamerVoteBadge").textContent = sv
+        ? `Aktueller Tipp: ${sv.choice}${sv.isRisk ? " (!risk)" : ""}`
+        : "Aktueller Tipp: keiner";
+
+      const monitorStudio = document.getElementById("studioMonitorAudioCheck").checked;
+      if (monitorStudio) {
+        if (st.audio) audio.setSettings({ ...st.audio, ...getAudioSettingsFromUI() });
+        if (st.lastSoundEvent) audio.handleStateEvent(st.lastSoundEvent);
+        if (st.phase === "voting") audio.startSuspenseMusic();
+        else audio.stopMusic();
+      } else {
+        audio.stopMusic();
+      }
+
+      const q = st.currentQuestion;
+      document.getElementById("studioQuestionPreview").innerHTML = q
+        ? `<strong>${q.question}</strong> — A: ${q.answers.A} | B: ${q.answers.B} | C: ${q.answers.C} | D: ${q.answers.D} <span style="color:#34d399;">(Richtig: ${st.studioPreviewAnswer || "-"})</span>`
+        : "<em>Keine aktive Frage.</em>";
+      document.getElementById("top10Body").innerHTML = (st.top10 || []).map((p, i) => `<tr><td>#${i + 1}</td><td>${p.username}</td><td>${p.points}</td><td>${p.maxStreak}x</td><td>${p.correctCount}</td></tr>`).join("");
+    }
+
+    socket.on("state:studio", renderStudioState);
+    socket.on("bridge:status", renderBridgeStatus);
+    loadBootstrap();
+  </script>
+</body>
+</html>
