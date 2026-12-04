@@ -43,32 +43,15 @@ jobs:
           Write-Output "Icon erfolgreich eingebettet (Größe: $($extracted.Width)x$($extracted.Height))"
           $extracted.Dispose()
 
-      - name: Create ready-to-run standalone ZIP with EXE
-        shell: pwsh
-        run: |
-          $stageDir = Join-Path $env:TEMP "MillionaireQuiz-Standalone"
-          $outDir = Join-Path (Get-Location) "release-package"
-          if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
-          if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
-          New-Item -ItemType Directory -Path (Join-Path $stageDir "sounds") -Force | Out-Null
-          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-          Copy-Item "dist/MillionaireQuiz.exe" -Destination (Join-Path $stageDir "MillionaireQuiz.exe")
-          Copy-Item "assets/sounds/README.txt" -Destination (Join-Path $stageDir "sounds/README.txt")
-          Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath (Join-Path $outDir "MillionaireQuiz-Windows-x64.zip") -Force
-
-      - name: Upload EXE & Standalone ZIP artifacts
+      - name: Upload direct Windows EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: MillionaireQuiz-Windows-x64
-          path: |
-            dist/MillionaireQuiz.exe
-            release-package/MillionaireQuiz-Windows-x64.zip
+          path: dist/MillionaireQuiz.exe
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/MillionaireQuiz.exe
-            release-package/MillionaireQuiz-Windows-x64.zip
+          files: dist/MillionaireQuiz.exe
           generate_release_notes: true
