@@ -19,29 +19,41 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Build direct Windows executable with pkg
-        run: npx @yao-pkg/pkg . --targets node20-win-x64 --output dist/MillionaireQuiz.exe
-
-      - name: Embed multi-size icon into EXE via rcedit
+      - name: Prepare patched base Node binary with icon for pkg
         shell: pwsh
         run: |
-          $exePath = Join-Path (Get-Location) "dist/MillionaireQuiz.exe"
+          $pkgCache = Join-Path $env:RUNNER_TEMP "pkg-cache"
+          New-Item -ItemType Directory -Force -Path $pkgCache | Out-Null
+          $env:PKG_CACHE_PATH = $pkgCache
+
           $icoPath = Join-Path (Get-Location) "assets/quiz-icon.ico"
-          if (-not (Test-Path $exePath)) { throw "EXE nicht gefunden: $exePath" }
           if (-not (Test-Path $icoPath)) { throw "ICO nicht gefunden: $icoPath" }
+
+          # Einmal mit pkg starten, damit das Basis-Binary in PKG_CACHE_PATH geladen wird
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          npx --yes @yao-pkg/pkg@5.16.1 . --targets node20-win-x64 --output dist/_warmup.exe
+          Remove-Item "dist/_warmup.exe" -Force -ErrorAction SilentlyContinue
+
+          $baseExe = Get-ChildItem -Path $pkgCache -Recurse -Filter "*.exe" | Select-Object -First 1
+          if (-not $baseExe) { throw "Basis-Binary in PKG_CACHE_PATH nicht gefunden" }
 
           $rcedit = Join-Path $env:TEMP "rcedit-x64.exe"
           Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile $rcedit
-          & $rcedit $exePath --set-icon $icoPath
-          if ($LASTEXITCODE -ne 0) { throw "rcedit fehlgeschlagen mit Code $LASTEXITCODE" }
+          & $rcedit $baseExe.FullName --set-icon $icoPath
+          if ($LASTEXITCODE -ne 0) { throw "rcedit auf Basis-Binary fehlgeschlagen mit Code $LASTEXITCODE" }
 
           Add-Type -AssemblyName System.Drawing
-          $extracted = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
-          if ($null -eq $extracted) { throw "Icon konnte aus EXE nicht ausgelesen werden" }
-          Write-Output "Icon erfolgreich eingebettet (Größe: $($extracted.Width)x$($extracted.Height))"
+          $extracted = [System.Drawing.Icon]::ExtractAssociatedIcon($baseExe.FullName)
+          if ($null -eq $extracted) { throw "Icon konnte aus Basis-Binary nicht ausgelesen werden" }
+          Write-Output "Icon erfolgreich in Basis-Binary eingebettet (Größe: $($extracted.Width)x$($extracted.Height))"
           $extracted.Dispose()
+
+          "PKG_CACHE_PATH=$pkgCache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8
+
+      - name: Build direct Windows executable with pkg
+        run: npx --yes @yao-pkg/pkg@5.16.1 . --targets node20-win-x64 --output dist/MillionaireQuiz.exe
 
       - name: Upload direct Windows EXE artifact
         uses: actions/upload-artifact@v4
