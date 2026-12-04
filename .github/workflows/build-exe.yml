@@ -1,0 +1,125 @@
+name: Build Direct Windows EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare patched base Node binary with multi-size icon for pkg
+        shell: pwsh
+        run: |
+          $pkgCache = Join-Path $env:RUNNER_TEMP "pkg-cache"
+          New-Item -ItemType Directory -Force -Path $pkgCache | Out-Null
+          $env:PKG_CACHE_PATH = $pkgCache
+
+          $pngPath = Join-Path (Get-Location) "assets/quiz-icon.png"
+          $icoPath = Join-Path (Get-Location) "assets/quiz-icon.ico"
+          if (-not (Test-Path $pngPath)) { throw "PNG nicht gefunden: $pngPath" }
+
+          Add-Type -AssemblyName System.Drawing
+          $srcBmp = [System.Drawing.Bitmap]::FromFile($pngPath)
+          $sizes = @(16, 24, 32, 48, 64, 128, 256)
+          $frames = @()
+
+          foreach ($sz in $sizes) {
+            $resized = New-Object System.Drawing.Bitmap($sz, $sz)
+            $g = [System.Drawing.Graphics]::FromImage($resized)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+            $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+            $g.Clear([System.Drawing.Color]::Transparent)
+            $g.DrawImage($srcBmp, 0, 0, $sz, $sz)
+            $g.Dispose()
+
+            $ms = New-Object System.IO.MemoryStream
+            $resized.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+            $frames += [PSCustomObject]@{ Size = $sz; Bytes = $ms.ToArray() }
+            $ms.Dispose()
+            $resized.Dispose()
+          }
+          $srcBmp.Dispose()
+
+          $outMs = New-Object System.IO.MemoryStream
+          $bw = New-Object System.IO.BinaryWriter($outMs)
+          $bw.Write([UInt16]0)
+          $bw.Write([UInt16]1)
+          $bw.Write([UInt16]$frames.Count)
+
+          $offset = 6 + (16 * $frames.Count)
+          foreach ($f in $frames) {
+            $wByte = if ($f.Size -ge 256) { [byte]0 } else { [byte]$f.Size }
+            $hByte = if ($f.Size -ge 256) { [byte]0 } else { [byte]$f.Size }
+            $bw.Write($wByte)
+            $bw.Write($hByte)
+            $bw.Write([byte]0)
+            $bw.Write([byte]0)
+            $bw.Write([UInt16]1)
+            $bw.Write([UInt16]32)
+            $bw.Write([UInt32]$f.Bytes.Length)
+            $bw.Write([UInt32]$offset)
+            $offset += $f.Bytes.Length
+          }
+          foreach ($f in $frames) { $bw.Write($f.Bytes) }
+          $bw.Flush()
+          [System.IO.File]::WriteAllBytes($icoPath, $outMs.ToArray())
+          $bw.Dispose()
+          $outMs.Dispose()
+
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          ./node_modules/.bin/pkg.cmd . --targets node20-win-x64 --output dist/_warmup.exe
+          Remove-Item "dist/_warmup.exe" -Force -ErrorAction SilentlyContinue
+
+          $searchRoots = @($pkgCache, (Join-Path $env:USERPROFILE ".pkg-cache")) | Where-Object { Test-Path $_ }
+          $baseBins = Get-ChildItem -Path $searchRoots -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match "win-x64" -and $_.Name -notmatch "\.downloading$" }
+
+          if (-not $baseBins) {
+            throw "Basis-Binary im pkg-Cache nicht gefunden"
+          }
+
+          $rcedit = Join-Path $env:TEMP "rcedit-x64.exe"
+          Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile $rcedit
+
+          foreach ($bin in $baseBins) {
+            $tmpExe = "$($bin.FullName).exe"
+            Copy-Item $bin.FullName $tmpExe -Force
+            & $rcedit $tmpExe --set-icon $icoPath
+            if ($LASTEXITCODE -ne 0) { throw "rcedit fehlgeschlagen für $($bin.FullName) (Code $LASTEXITCODE)" }
+            Move-Item $tmpExe $bin.FullName -Force
+            Write-Output "Multi-Size-Icon eingebettet in: $($bin.FullName)"
+          }
+
+          "PKG_CACHE_PATH=$pkgCache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8
+
+      - name: Build direct Windows executable with pkg
+        run: ./node_modules/.bin/pkg.cmd . --targets node20-win-x64 --output dist/MillionaireQuiz.exe
+
+      - name: Upload direct Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MillionaireQuiz-Windows-x64
+          path: dist/MillionaireQuiz.exe
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/MillionaireQuiz.exe
+          generate_release_notes: true
