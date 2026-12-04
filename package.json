@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "description": "Interaktives Twitch-Quizspiel im Wer-wird-Millionaer-Stil mit Studio, OBS-Overlay, KI-Generator und Platz-1-bis-10-Podium",
   "main": "src/server.js",
+  "bin": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "build:exe": "pkg . --targets node20-win-x64 --output dist/MillionaireQuiz.exe"
+    "build:exe": "pkg src/server.js --targets node20-win-x64 --output dist/MillionaireQuiz.exe"
   },
   "dependencies": {
     "express": "^4.21.1",
