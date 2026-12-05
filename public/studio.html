@@ -92,7 +92,10 @@
       <img src="/assets/quiz-icon.png" alt="Icon" width="44" height="44" style="border-radius:10px;" />
       <div>
         <h1 style="margin:0;">🎛️ Quiz-Show Millionär – Studio</h1>
-        <div class="small">OBS Overlay: <strong id="overlayLink"></strong></div>
+        <div class="small" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <span>OBS Overlay: <strong id="overlayLink"></strong></span>
+          <button class="ghost" type="button" onclick="openOverlayEdit()" style="padding:3px 9px; font-size:12px;">🛠️ Overlay-Layout öffnen (?edit=1)</button>
+        </div>
       </div>
     </div>
     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -386,6 +389,10 @@
 
     document.getElementById("overlayLink").textContent = `${location.origin}/overlay`;
     window.addEventListener("pointerdown", () => audio.ensureContext(), { once: true });
+
+    function openOverlayEdit() {
+      window.open(`${location.origin}/overlay?edit=1`, "_blank", "noopener,noreferrer");
+    }
 
     function slugifyCategory(name) {
       return String(name || "allgemeinwissen")
