@@ -13,56 +13,393 @@
     body.bg-chroma-green { background: #00FF00; }
     body.bg-chroma-blue { background: #0000FF; }
     body.bg-dark { background: #09102b; }
+
     #viewport { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     #stage { width: 1920px; height: 1080px; position: relative; transform-origin: center center; flex-shrink: 0; }
-    .top-bar { position: absolute; top: 36px; left: 60px; right: 60px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-    .pill { background: rgba(11, 20, 56, 0.94); border: 2px solid #60a5fa; border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 700; }
-    .pool-box { width: 520px; background: rgba(11, 20, 56, 0.94); border: 2px solid #f59e0b; border-radius: 16px; padding: 12px 20px; }
+
+    /* Verschieb- & größenanpassbare Stage-Elemente */
+    .stage-node {
+      position: absolute;
+      transform-origin: top left;
+    }
+    .stage-node.shape-pill {
+      border-radius: 999px !important;
+    }
+    .stage-node.shape-compact {
+      border-radius: 10px !important;
+      padding: 8px 16px !important;
+      font-size: 20px !important;
+    }
+
+    body.edit-mode .stage-node {
+      outline: 2px dashed rgba(251, 191, 36, 0.85);
+      outline-offset: 3px;
+    }
+    body.edit-mode .stage-node:hover {
+      outline-color: #38bdf8;
+    }
+    .node-controls {
+      display: none;
+      position: absolute;
+      top: -34px;
+      left: 0;
+      gap: 6px;
+      align-items: center;
+      background: rgba(9, 16, 43, 0.95);
+      border: 1px solid #60a5fa;
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 50;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    body.edit-mode .node-controls {
+      display: inline-flex;
+    }
+    .node-controls button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .resize-handle {
+      display: none;
+      position: absolute;
+      right: -8px;
+      bottom: -8px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #fbbf24;
+      color: #09102b;
+      border: 2px solid #09102b;
+      font-size: 13px;
+      font-weight: 900;
+      align-items: center;
+      justify-content: center;
+      cursor: nwse-resize;
+      user-select: none;
+      touch-action: none;
+      z-index: 55;
+    }
+    body.edit-mode .resize-handle {
+      display: flex;
+    }
+
+    .edit-toolbar {
+      display: none;
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      gap: 8px;
+      align-items: center;
+      background: rgba(9, 16, 43, 0.96);
+      border: 2px solid #fbbf24;
+      border-radius: 12px;
+      padding: 8px 12px;
+      z-index: 9999;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    body.edit-mode .edit-toolbar {
+      display: flex;
+    }
+    .edit-toolbar button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .edit-toolbar button.reset { background: #dc2626; }
+    .edit-toolbar button.done { background: #059669; }
+
+    /* Standard-Positionen & Styles auf 1920x1080 */
+    #metaNode { top: 36px; left: 60px; width: 420px; height: 56px; }
+    #timerNode { top: 36px; left: 890px; width: 140px; height: 56px; }
+    #poolNode { top: 36px; left: 1340px; width: 520px; height: 74px; }
+    #quizNode { top: 720px; left: 80px; width: 1760px; height: 300px; display: none; }
+    #podiumNode { top: 120px; left: 220px; width: 1480px; height: 840px; display: none; }
+    #cmdNode { top: 996px; left: 80px; width: 1760px; height: 56px; }
+
+    .pill { width: 100%; height: 100%; background: rgba(11, 20, 56, 0.94); border: 2px solid #60a5fa; border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .pool-box { width: 100%; height: 100%; background: rgba(11, 20, 56, 0.94); border: 2px solid #f59e0b; border-radius: 16px; padding: 12px 20px; display: flex; flex-direction: column; justify-content: center; }
     .pool-header { display: flex; justify-content: space-between; font-size: 20px; font-weight: 700; margin-bottom: 8px; }
     .bar-bg { width: 100%; height: 14px; background: #1e293b; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); width: 0%; transition: width 0.25s ease; }
-    .quiz-stage { position: absolute; bottom: 48px; left: 80px; right: 80px; display: none; }
-    .question-box { background: linear-gradient(180deg, #101d4d 0%, #09102b 100%); border: 3px solid #60a5fa; border-radius: 22px; padding: 28px 38px; font-size: 34px; font-weight: 700; text-align: center; margin-bottom: 22px; }
-    .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
-    .ans { background: linear-gradient(90deg, #0d1942 0%, #172a6b 100%); border: 2px solid #3b82f6; border-radius: 16px; padding: 18px 24px; font-size: 26px; display: flex; justify-content: space-between; align-items: center; }
+
+    .quiz-stage { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+    .question-box { background: linear-gradient(180deg, #101d4d 0%, #09102b 100%); border: 3px solid #60a5fa; border-radius: 22px; padding: 24px 36px; font-size: 32px; font-weight: 700; text-align: center; margin-bottom: 18px; }
+    .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+    .ans { background: linear-gradient(90deg, #0d1942 0%, #172a6b 100%); border: 2px solid #3b82f6; border-radius: 16px; padding: 16px 24px; font-size: 25px; display: flex; justify-content: space-between; align-items: center; }
     .ans .letter { color: #fbbf24; font-weight: 800; margin-right: 12px; }
     .ans.eliminated { opacity: 0.15; }
     .ans.correct { background: linear-gradient(90deg, #065f46 0%, #10b981 100%); border-color: #6ee7b7; }
-    .podium-stage { position: absolute; inset: 120px 220px; background: rgba(9, 16, 43, 0.96); border: 3px solid #fbbf24; border-radius: 24px; padding: 36px 48px; display: none; }
+
+    .podium-stage { width: 100%; height: 100%; background: rgba(9, 16, 43, 0.96); border: 3px solid #fbbf24; border-radius: 24px; padding: 36px 48px; }
     .podium-title { text-align: center; font-size: 40px; font-weight: 800; color: #fbbf24; margin-bottom: 24px; }
     .podium-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
     .podium-row { display: flex; justify-content: space-between; background: #142256; border: 1px solid #3b82f6; border-radius: 12px; padding: 14px 20px; font-size: 24px; }
-    .diag-banner { position: absolute; top: 112px; left: 60px; background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; border-radius: 12px; padding: 10px 18px; font-size: 20px; font-weight: 700; display: none; }
+
+    .cmd-overlay-bar {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      background: rgba(11, 20, 56, 0.92);
+      border: 2px solid rgba(96, 165, 250, 0.8);
+      border-radius: 14px;
+      padding: 8px 20px;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .cmd-overlay-bar code {
+      background: rgba(9, 16, 43, 0.95);
+      border: 1px solid #3b82f6;
+      border-radius: 7px;
+      padding: 2px 8px;
+      color: #fbbf24;
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-weight: 700;
+    }
+
+    .diag-banner { position: absolute; top: 120px; left: 60px; background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; border-radius: 12px; padding: 10px 18px; font-size: 20px; font-weight: 700; display: none; z-index: 60; }
   </style>
 </head>
 <body class="bg-transparent">
+  <div class="edit-toolbar" id="editToolbar">
+    <span>🛠️ Layout-Modus (Strg+E)</span>
+    <button type="button" class="reset" onclick="resetOverlayLayout()">Reset Layout</button>
+    <button type="button" class="done" onclick="setEditMode(false)">Fertig</button>
+  </div>
+
   <div id="viewport">
     <div id="stage">
-      <div class="top-bar">
-        <div class="pill" id="metaPill">Bereit – Runde im Studio starten</div>
-        <div class="pill" id="timerPill">⏱️ --s</div>
-        <div class="pool-box">
+      <div class="stage-node" id="metaNode" data-node-id="metaNode">
+        <div class="node-controls"><span>☰ Meta</span><button type="button" onclick="cycleNodeShape('metaNode')">Form</button></div>
+        <div class="pill shape-target" id="metaPill">Bereit – Runde im Studio starten</div>
+        <div class="resize-handle" data-resize-for="metaNode">↘</div>
+      </div>
+
+      <div class="stage-node" id="timerNode" data-node-id="timerNode">
+        <div class="node-controls"><span>☰ Timer</span><button type="button" onclick="cycleNodeShape('timerNode')">Form</button></div>
+        <div class="pill shape-target" id="timerPill">⏱️ --s</div>
+        <div class="resize-handle" data-resize-for="timerNode">↘</div>
+      </div>
+
+      <div class="stage-node" id="poolNode" data-node-id="poolNode">
+        <div class="node-controls"><span>☰ Pool</span><button type="button" onclick="cycleNodeShape('poolNode')">Form</button></div>
+        <div class="pool-box shape-target">
           <div class="pool-header"><span id="poolLabel">🃏 Joker-Pool</span><span id="poolValue">0 / 2000</span></div>
           <div class="bar-bg"><div class="bar-fill" id="poolBar"></div></div>
         </div>
+        <div class="resize-handle" data-resize-for="poolNode">↘</div>
       </div>
+
       <div class="diag-banner" id="diagBanner"></div>
-      <div class="quiz-stage" id="quizStage">
-        <div class="question-box" id="questionText"></div>
-        <div class="answers-grid">
-          <div class="ans" id="ans-A"><div><span class="letter">A:</span><span id="text-A"></span></div><span id="pct-A"></span></div>
-          <div class="ans" id="ans-B"><div><span class="letter">B:</span><span id="text-B"></span></div><span id="pct-B"></span></div>
-          <div class="ans" id="ans-C"><div><span class="letter">C:</span><span id="text-C"></span></div><span id="pct-C"></span></div>
-          <div class="ans" id="ans-D"><div><span class="letter">D:</span><span id="text-D"></span></div><span id="pct-D"></span></div>
+
+      <div class="stage-node" id="quizNode" data-node-id="quizNode">
+        <div class="node-controls"><span>☰ Frage & Antworten</span><button type="button" onclick="cycleNodeShape('quizNode')">Form</button></div>
+        <div class="quiz-stage shape-target" id="quizStage">
+          <div class="question-box shape-target" id="questionText"></div>
+          <div class="answers-grid">
+            <div class="ans shape-target" id="ans-A"><div><span class="letter">A:</span><span id="text-A"></span></div><span id="pct-A"></span></div>
+            <div class="ans shape-target" id="ans-B"><div><span class="letter">B:</span><span id="text-B"></span></div><span id="pct-B"></span></div>
+            <div class="ans shape-target" id="ans-C"><div><span class="letter">C:</span><span id="text-C"></span></div><span id="pct-C"></span></div>
+            <div class="ans shape-target" id="ans-D"><div><span class="letter">D:</span><span id="text-D"></span></div><span id="pct-D"></span></div>
+          </div>
         </div>
+        <div class="resize-handle" data-resize-for="quizNode">↘</div>
       </div>
-      <div class="podium-stage" id="podiumStage">
-        <div class="podium-title">🏆 PODIUM – PLATZ 1 BIS 10 🏆</div>
-        <div class="podium-list" id="podiumList"></div>
+
+      <div class="stage-node" id="podiumNode" data-node-id="podiumNode">
+        <div class="node-controls"><span>☰ Podium</span><button type="button" onclick="cycleNodeShape('podiumNode')">Form</button></div>
+        <div class="podium-stage shape-target" id="podiumStage">
+          <div class="podium-title">🏆 PODIUM – PLATZ 1 BIS 10 🏆</div>
+          <div class="podium-list" id="podiumList"></div>
+        </div>
+        <div class="resize-handle" data-resize-for="podiumNode">↘</div>
+      </div>
+
+      <div class="stage-node" id="cmdNode" data-node-id="cmdNode">
+        <div class="node-controls"><span>☰ Commands</span><button type="button" onclick="cycleNodeShape('cmdNode')">Form</button></div>
+        <div class="cmd-overlay-bar shape-target" id="cmdOverlayBar">
+          <span><code>!a</code> <code>!b</code> <code>!c</code> <code>!d</code> Antworten</span>
+          <span><code>!risk a–d</code> Risiko-Tipp</span>
+          <span><code>!pool &lt;Betrag&gt;</code> Joker-Pool</span>
+        </div>
+        <div class="resize-handle" data-resize-for="cmdNode">↘</div>
       </div>
     </div>
   </div>
+
   <script>
+    const LAYOUT_STORAGE_KEY = "quiz_overlay_custom_layout_v1";
+    const SHAPES = ["default", "pill", "compact"];
+    let layoutMap = {};
+    let isEditMode = new URLSearchParams(location.search).get("edit") === "1";
+    let lastState = null;
+
+    function loadSavedLayout() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(LAYOUT_STORAGE_KEY) || "{}");
+        if (parsed && typeof parsed === "object") layoutMap = parsed;
+      } catch {
+        layoutMap = {};
+      }
+    }
+
+    function saveLayout() {
+      try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutMap)); } catch {}
+    }
+
+    function applyNodeLayout(el) {
+      if (!el) return;
+      const id = el.dataset.nodeId;
+      const cfg = layoutMap[id];
+      if (cfg) {
+        if (typeof cfg.left === "number") el.style.left = `${cfg.left}px`;
+        if (typeof cfg.top === "number") el.style.top = `${cfg.top}px`;
+        if (typeof cfg.width === "number") el.style.width = `${cfg.width}px`;
+        if (typeof cfg.height === "number") el.style.height = `${cfg.height}px`;
+      }
+      const shape = cfg?.shape || "default";
+      el.querySelectorAll(".shape-target").forEach((t) => {
+        t.classList.remove("shape-pill", "shape-compact");
+        if (shape === "pill") t.classList.add("shape-pill");
+        if (shape === "compact") t.classList.add("shape-compact");
+      });
+    }
+
+    function applyAllLayouts() {
+      document.querySelectorAll(".stage-node").forEach(applyNodeLayout);
+    }
+
+    window.cycleNodeShape = function (nodeId) {
+      const cur = layoutMap[nodeId]?.shape || "default";
+      const next = SHAPES[(SHAPES.indexOf(cur) + 1) % SHAPES.length];
+      layoutMap[nodeId] = { ...(layoutMap[nodeId] || {}), shape: next };
+      saveLayout();
+      applyNodeLayout(document.getElementById(nodeId));
+    };
+
+    window.setEditMode = function (enabled) {
+      isEditMode = Boolean(enabled);
+      document.body.classList.toggle("edit-mode", isEditMode);
+      if (lastState) renderPublicState(lastState);
+    };
+
+    window.resetOverlayLayout = function () {
+      layoutMap = {};
+      saveLayout();
+      try { localStorage.removeItem(LAYOUT_STORAGE_KEY); } catch {}
+      location.reload();
+    };
+
+    function initStageInteractions() {
+      let activeDrag = null;
+
+      function getStageScale() {
+        const w = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 1280);
+        const h = Math.max(240, window.innerHeight || document.documentElement.clientHeight || 720);
+        return Math.min(w / 1920, h / 1080) || 1;
+      }
+
+      document.querySelectorAll(".node-controls").forEach((ctrl) => {
+        ctrl.addEventListener("pointerdown", (e) => {
+          if (!isEditMode || e.target.closest("button")) return;
+          const node = ctrl.closest(".stage-node");
+          if (!node) return;
+          const rect = node.getBoundingClientRect();
+          const stageRect = document.getElementById("stage").getBoundingClientRect();
+          const scale = getStageScale();
+          activeDrag = {
+            mode: "move",
+            node,
+            nodeId: node.dataset.nodeId,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: (rect.left - stageRect.left) / scale,
+            origTop: (rect.top - stageRect.top) / scale,
+            scale
+          };
+          ctrl.setPointerCapture(e.pointerId);
+        });
+      });
+
+      document.querySelectorAll(".resize-handle").forEach((handle) => {
+        handle.addEventListener("pointerdown", (e) => {
+          if (!isEditMode) return;
+          e.stopPropagation();
+          const node = document.getElementById(handle.dataset.resizeFor);
+          if (!node) return;
+          const rect = node.getBoundingClientRect();
+          const scale = getStageScale();
+          activeDrag = {
+            mode: "resize",
+            node,
+            nodeId: node.dataset.nodeId,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origW: rect.width / scale,
+            origH: rect.height / scale,
+            scale
+          };
+          handle.setPointerCapture(e.pointerId);
+        });
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+        const dx = (e.clientX - activeDrag.startX) / activeDrag.scale;
+        const dy = (e.clientY - activeDrag.startY) / activeDrag.scale;
+        const prev = layoutMap[activeDrag.nodeId] || {};
+
+        if (activeDrag.mode === "move") {
+          const left = Math.round(Math.max(0, Math.min(1820, activeDrag.origLeft + dx)));
+          const top = Math.round(Math.max(0, Math.min(1020, activeDrag.origTop + dy)));
+          layoutMap[activeDrag.nodeId] = { ...prev, left, top };
+          activeDrag.node.style.left = `${left}px`;
+          activeDrag.node.style.top = `${top}px`;
+        } else if (activeDrag.mode === "resize") {
+          const width = Math.round(Math.max(110, Math.min(1920, activeDrag.origW + dx)));
+          const height = Math.round(Math.max(44, Math.min(1080, activeDrag.origH + dy)));
+          layoutMap[activeDrag.nodeId] = { ...prev, width, height };
+          activeDrag.node.style.width = `${width}px`;
+          activeDrag.node.style.height = `${height}px`;
+        }
+      });
+
+      function finishDrag(e) {
+        if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+        activeDrag = null;
+        saveLayout();
+      }
+
+      window.addEventListener("pointerup", finishDrag);
+      window.addEventListener("pointercancel", finishDrag);
+      window.addEventListener("keydown", (e) => {
+        if (e.ctrlKey && e.key.toLowerCase() === "e") {
+          e.preventDefault();
+          window.setEditMode(!isEditMode);
+        }
+      });
+    }
+
     const diagEl = document.getElementById("diagBanner");
     function setDiag(msg) {
       if (!msg) {
@@ -90,12 +427,18 @@
     window.addEventListener("pointerdown", () => {
       if (audio && typeof audio.ensureContext === "function") audio.ensureContext();
     }, { once: true });
+
+    loadSavedLayout();
+    applyAllLayouts();
+    initStageInteractions();
+    window.setEditMode(isEditMode);
     fitStage();
 
     function renderPublicState(st) {
+      lastState = st || lastState;
       fitStage();
       if (!st) return;
-      document.body.className = `bg-${st.overlayBackground || "transparent"}`;
+      document.body.className = `bg-${st.overlayBackground || "transparent"}${isEditMode ? " edit-mode" : ""}`;
       if (audio) {
         if (st.audio) audio.setSettings(st.audio);
         if (st.lastSoundEvent) audio.handleStateEvent(st.lastSoundEvent);
@@ -109,30 +452,40 @@
       document.getElementById("poolBar").style.width = `${Math.min(100, Math.round((cur / tgt) * 100))}%`;
       document.getElementById("poolValue").textContent = `${cur} / ${tgt}`;
 
-      const quizStage = document.getElementById("quizStage");
-      const podiumStage = document.getElementById("podiumStage");
+      const quizNode = document.getElementById("quizNode");
+      const podiumNode = document.getElementById("podiumNode");
+      const cmdNode = document.getElementById("cmdNode");
+      const hideCmdsByParam = new URLSearchParams(location.search).get("commands") === "0";
+
       if (st.phase === "podium") {
-        quizStage.style.display = "none";
-        podiumStage.style.display = "block";
+        quizNode.style.display = "none";
+        podiumNode.style.display = isEditMode ? "block" : "block";
+        cmdNode.style.display = isEditMode ? "block" : "none";
         const rows = (st.top10 && st.top10.length) ? st.top10.slice(0, 10) : [{ username: "Noch keine Punkte", points: 0 }];
         document.getElementById("podiumList").innerHTML = rows.map((p, i) => `<div class="podium-row"><span>#${i + 1} ${p.username}</span><span>${p.points} Pkt</span></div>`).join("");
         return;
       }
-      podiumStage.style.display = "none";
-      if (!st.currentQuestion || st.phase === "idle") {
-        quizStage.style.display = "none";
+
+      podiumNode.style.display = isEditMode ? "block" : "none";
+      const hasActiveQuestion = Boolean(st.currentQuestion) && st.phase !== "idle";
+      quizNode.style.display = hasActiveQuestion || isEditMode ? "block" : "none";
+      if (!hasActiveQuestion) {
         document.getElementById("metaPill").textContent = "Bereit – Runde im Studio starten";
-        return;
+      } else {
+        document.getElementById("metaPill").textContent = `${st.currentQuestion.categoryName} • Frage ${st.questionIndex + 1}/${st.totalQuestions}`;
+        document.getElementById("questionText").textContent = st.currentQuestion.question;
+        const showPct = st.phase === "percent_preview" || st.phase === "closed" || st.phase === "revealed";
+        for (const L of ["A", "B", "C", "D"]) {
+          document.getElementById(`text-${L}`).textContent = st.currentQuestion.answers[L];
+          document.getElementById(`pct-${L}`).textContent = showPct ? `${st.voteBreakdown?.percents?.[L] ?? 0}%` : "";
+          document.getElementById(`ans-${L}`).classList.toggle("eliminated", (st.eliminated || []).includes(L));
+          document.getElementById(`ans-${L}`).classList.toggle("correct", st.phase === "revealed" && st.currentQuestion.correct === L);
+        }
       }
-      quizStage.style.display = "block";
-      document.getElementById("metaPill").textContent = `${st.currentQuestion.categoryName} • Frage ${st.questionIndex + 1}/${st.totalQuestions}`;
-      document.getElementById("questionText").textContent = st.currentQuestion.question;
-      const showPct = st.phase === "percent_preview" || st.phase === "closed" || st.phase === "revealed";
-      for (const L of ["A", "B", "C", "D"]) {
-        document.getElementById(`text-${L}`).textContent = st.currentQuestion.answers[L];
-        document.getElementById(`pct-${L}`).textContent = showPct ? `${st.voteBreakdown?.percents?.[L] ?? 0}%` : "";
-        document.getElementById(`ans-${L}`).classList.toggle("eliminated", (st.eliminated || []).includes(L));
-        document.getElementById(`ans-${L}`).classList.toggle("correct", st.phase === "revealed" && st.currentQuestion.correct === L);
+
+      if (cmdNode) {
+        const showCmd = isEditMode || (!hideCmdsByParam && !hasActiveQuestion);
+        cmdNode.style.display = showCmd ? "block" : "none";
       }
     }
 
