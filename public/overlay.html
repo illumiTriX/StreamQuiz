@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>Quiz-Show Millionär – OBS Overlay</title>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/audioEngine.js"></script>
@@ -31,14 +32,14 @@
     .podium-title { text-align: center; font-size: 40px; font-weight: 800; color: #fbbf24; margin-bottom: 24px; }
     .podium-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
     .podium-row { display: flex; justify-content: space-between; background: #142256; border: 1px solid #3b82f6; border-radius: 12px; padding: 14px 20px; font-size: 24px; }
-    .diag-banner { position: absolute; top: 110px; left: 60px; background: rgba(127, 29, 29, 0.92); border: 2px solid #f87171; border-radius: 12px; padding: 10px 18px; font-size: 20px; font-weight: 700; display: none; }
+    .diag-banner { position: absolute; top: 112px; left: 60px; background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; border-radius: 12px; padding: 10px 18px; font-size: 20px; font-weight: 700; display: none; }
   </style>
 </head>
 <body class="bg-transparent">
   <div id="viewport">
     <div id="stage">
       <div class="top-bar">
-        <div class="pill" id="metaPill">Bereit für Quiz-Show...</div>
+        <div class="pill" id="metaPill">Bereit – Runde im Studio starten</div>
         <div class="pill" id="timerPill">⏱️ --s</div>
         <div class="pool-box">
           <div class="pool-header"><span id="poolLabel">🃏 Joker-Pool</span><span id="poolValue">0 / 2000</span></div>
@@ -62,10 +63,7 @@
     </div>
   </div>
   <script>
-    const socket = io({ transports: ["polling", "websocket"], upgrade: true, reconnection: true });
-    const audio = new window.QuizAudioEngine();
     const diagEl = document.getElementById("diagBanner");
-
     function setDiag(msg) {
       if (!msg) {
         diagEl.style.display = "none";
@@ -76,6 +74,11 @@
       }
     }
 
+    let audio = null;
+    if (typeof window.QuizAudioEngine === "function") {
+      try { audio = new window.QuizAudioEngine(); } catch {}
+    }
+
     function fitStage() {
       const stage = document.getElementById("stage");
       const w = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 1280);
@@ -84,17 +87,21 @@
     }
     window.addEventListener("resize", fitStage);
     window.addEventListener("DOMContentLoaded", fitStage);
-    window.addEventListener("pointerdown", () => audio.ensureContext(), { once: true });
+    window.addEventListener("pointerdown", () => {
+      if (audio && typeof audio.ensureContext === "function") audio.ensureContext();
+    }, { once: true });
     fitStage();
 
     function renderPublicState(st) {
       fitStage();
       if (!st) return;
       document.body.className = `bg-${st.overlayBackground || "transparent"}`;
-      if (st.audio) audio.setSettings(st.audio);
-      if (st.lastSoundEvent) audio.handleStateEvent(st.lastSoundEvent);
-      if (st.phase === "voting") audio.startSuspenseMusic();
-      else audio.stopMusic();
+      if (audio) {
+        if (st.audio) audio.setSettings(st.audio);
+        if (st.lastSoundEvent) audio.handleStateEvent(st.lastSoundEvent);
+        if (st.phase === "voting") audio.startSuspenseMusic();
+        else audio.stopMusic();
+      }
 
       document.getElementById("timerPill").textContent = `⏱️ ${st.timerRemaining ?? "--"}s`;
       const cur = st.pool?.current || 0;
@@ -129,20 +136,28 @@
       }
     }
 
-    socket.on("connect", () => setDiag(""));
-    socket.on("connect_error", () => setDiag(`⚠️ Keine Verbindung zum Server (${location.origin}) – läuft MillionaireQuiz.exe / npm start?`));
-    socket.on("state:public", (st) => {
-      setDiag("");
-      renderPublicState(st);
-    });
+    let socket = null;
+    if (typeof io === "function") {
+      try {
+        socket = io({ transports: ["polling", "websocket"], upgrade: true, reconnection: true });
+        socket.on("connect", () => setDiag(""));
+        socket.on("connect_error", () => setDiag(`⚠️ Keine Socket-Verbindung zu ${location.origin}`));
+        socket.on("state:public", (st) => {
+          setDiag("");
+          renderPublicState(st);
+        });
+      } catch {
+        socket = null;
+      }
+    }
 
     async function syncOverlayFallback() {
       try {
-        const r = await fetch(`/api/bootstrap?t=${Date.now()}`, { cache: "no-store" });
-        const d = await r.json();
-        if (d.publicState) {
+        const res = await fetch(`/api/bootstrap?t=${Date.now()}`, { cache: "no-store" });
+        const data = await res.json();
+        if (data && data.publicState) {
           setDiag("");
-          renderPublicState(d.publicState);
+          renderPublicState(data.publicState);
         }
       } catch {
         setDiag(`⚠️ Overlay erreicht ${location.origin}/api/bootstrap nicht`);
@@ -150,9 +165,7 @@
     }
 
     syncOverlayFallback();
-    setInterval(() => {
-      if (!socket.connected) syncOverlayFallback();
-    }, 2000);
+    setInterval(syncOverlayFallback, 1000);
   </script>
 </body>
 </html>
