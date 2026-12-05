@@ -91,7 +91,7 @@ jobs:
 
           $searchRoots = @($pkgCache, (Join-Path $env:USERPROFILE ".pkg-cache")) | Where-Object { Test-Path $_ }
           $baseBins = Get-ChildItem -Path $searchRoots -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match "win-x64" -and $_.Name -notmatch "\\.downloading$" }
+            Where-Object { $_.Name -match "win-x64" -and $_.Name -notmatch "\.downloading$" }
 
           if (-not $baseBins) {
             throw "Basis-Binary im pkg-Cache nicht gefunden"
