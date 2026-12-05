@@ -101,9 +101,11 @@
         <label style="display:flex; align-items:center; gap:6px; font-size:13px; margin-bottom:6px;">
           <input type="checkbox" id="flowAutoStartVoting" checked style="width:auto; margin:0;" /> Voting bei Runden-/Fragenstart automatisch starten
         </label>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px; margin:0;">
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px; margin:0 0 8px 0;">
           <input type="checkbox" id="flowAutoReveal" checked style="width:auto; margin:0;" /> Automatisch nach %-Anzeige auflösen
         </label>
+        <button type="button" onclick="saveAllSettings('gameFlowStatus')">💾 Game-Timer & Ablauf speichern</button>
+        <div id="gameFlowStatus" class="status-ok"></div>
       </div>
 
       <div class="subbox">
