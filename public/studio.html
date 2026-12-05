@@ -30,6 +30,60 @@
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #25335c; }
     a { color: #60a5fa; }
+
+    .cmd-widget {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      width: 340px;
+      max-width: calc(100vw - 24px);
+      background: #16203d;
+      border: 1px solid #3b82f6;
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      z-index: 9999;
+      overflow: hidden;
+    }
+    .cmd-widget-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #1e2d56;
+      border-bottom: 1px solid #2b3c6b;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .cmd-widget-header:active { cursor: grabbing; }
+    .cmd-widget-title { font-weight: 700; font-size: 14px; }
+    .cmd-widget-actions { display: flex; gap: 4px; }
+    .cmd-widget-actions button {
+      margin: 0;
+      padding: 2px 8px;
+      font-size: 12px;
+      line-height: 1.3;
+      background: #334155;
+    }
+    .cmd-widget-body { padding: 12px; font-size: 13px; }
+    .cmd-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid #25335c;
+    }
+    .cmd-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .cmd-item code {
+      background: #0d1326;
+      border: 1px solid #334155;
+      border-radius: 5px;
+      padding: 2px 6px;
+      color: #93c5fd;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -46,6 +100,7 @@
       <label class="badge" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
         <input type="checkbox" id="studioMonitorAudioCheck" checked style="width:auto; margin:0;" /> 🔊 Ton im Studio
       </label>
+      <button class="ghost" type="button" onclick="toggleCommandsWidget()">💬 Chat-Commands</button>
       <button class="ghost" id="globalRefreshBtn" onclick="refreshEverything()">🔄 Refresh (Listen, Dateien & Sounds)</button>
       <button class="danger" onclick="shutdownApp()">🛑 Beenden</button>
     </div>
@@ -302,6 +357,22 @@
       <thead><tr><th>Platz</th><th>Teilnehmer</th><th>Punkte</th><th>Streak</th><th>Richtige</th></tr></thead>
       <tbody id="top10Body"></tbody>
     </table>
+  </div>
+
+  <div class="cmd-widget" id="commandsWidget">
+    <div class="cmd-widget-header" id="commandsWidgetHeader">
+      <span class="cmd-widget-title">💬 Zuschauer-Commands</span>
+      <div class="cmd-widget-actions">
+        <button type="button" onclick="toggleCollapseCommandsWidget()" title="Ein-/Ausklappen" id="cmdCollapseBtn">−</button>
+        <button type="button" onclick="toggleCommandsWidget(false)" title="Schließen">×</button>
+      </div>
+    </div>
+    <div class="cmd-widget-body" id="commandsWidgetBody">
+      <div class="cmd-item"><code>!a !b !c !d</code><span>Antwort abgeben</span></div>
+      <div class="cmd-item"><code>!risk a–d</code><span>Risiko-Tipp (Multiplikator)</span></div>
+      <div class="cmd-item"><code>!pool &lt;Betrag&gt;</code><span>In Joker-Pool einzahlen</span></div>
+      <div class="small" style="margin-top:8px;">Groß-/Kleinschreibung egal (z. B. <code>!POOL 250</code>).</div>
+    </div>
   </div>
 
   <script>
@@ -751,6 +822,96 @@
 
       renderTop10(st.top10 || []);
     }
+
+    (function initCommandsWidget() {
+      const STORAGE_KEY = "quiz_studio_cmd_widget_v1";
+      const widget = document.getElementById("commandsWidget");
+      const header = document.getElementById("commandsWidgetHeader");
+      const body = document.getElementById("commandsWidgetBody");
+      const collapseBtn = document.getElementById("cmdCollapseBtn");
+      if (!widget || !header || !body) return;
+
+      let state = { left: null, top: null, open: true, collapsed: false };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (saved && typeof saved === "object") state = { ...state, ...saved };
+      } catch {}
+
+      function clampPosition(left, top) {
+        const rect = widget.getBoundingClientRect();
+        const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+        const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+        return {
+          left: Math.min(Math.max(8, left), maxX),
+          top: Math.min(Math.max(8, top), maxY)
+        };
+      }
+
+      function applyState() {
+        widget.style.display = state.open ? "block" : "none";
+        body.style.display = state.collapsed ? "none" : "block";
+        if (collapseBtn) collapseBtn.textContent = state.collapsed ? "+" : "−";
+
+        if (typeof state.left === "number" && typeof state.top === "number") {
+          widget.style.right = "auto";
+          widget.style.bottom = "auto";
+          const clamped = clampPosition(state.left, state.top);
+          widget.style.left = `${clamped.left}px`;
+          widget.style.top = `${clamped.top}px`;
+        }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      window.toggleCommandsWidget = function (forceOpen) {
+        state.open = typeof forceOpen === "boolean" ? forceOpen : !state.open;
+        if (state.open) state.collapsed = false;
+        applyState();
+      };
+
+      window.toggleCollapseCommandsWidget = function () {
+        state.collapsed = !state.collapsed;
+        applyState();
+      };
+
+      let dragging = false;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      header.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        const rect = widget.getBoundingClientRect();
+        dragging = true;
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        header.setPointerCapture(e.pointerId);
+      });
+
+      header.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const next = clampPosition(e.clientX - offsetX, e.clientY - offsetY);
+        state.left = next.left;
+        state.top = next.top;
+        widget.style.right = "auto";
+        widget.style.bottom = "auto";
+        widget.style.left = `${next.left}px`;
+        widget.style.top = `${next.top}px`;
+      });
+
+      function stopDrag(e) {
+        if (!dragging) return;
+        dragging = false;
+        try { header.releasePointerCapture(e.pointerId); } catch {}
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      header.addEventListener("pointerup", stopDrag);
+      header.addEventListener("pointercancel", stopDrag);
+      window.addEventListener("resize", () => {
+        if (typeof state.left === "number" && typeof state.top === "number") applyState();
+      });
+
+      applyState();
+    })();
 
     socket.on("state:studio", renderStudioState);
     socket.on("bridge:status", renderBridgeStatus);
