@@ -17,7 +17,6 @@
     #viewport { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     #stage { width: 1920px; height: 1080px; position: relative; transform-origin: center center; flex-shrink: 0; }
 
-    /* Verschieb- & größenanpassbare Stage-Elemente */
     .stage-node {
       position: absolute;
       transform-origin: top left;
@@ -127,7 +126,7 @@
     #metaNode { top: 36px; left: 60px; width: 420px; height: 56px; }
     #timerNode { top: 36px; left: 890px; width: 140px; height: 56px; }
     #poolNode { top: 36px; left: 1340px; width: 520px; height: 74px; }
-    #quizNode { top: 720px; left: 80px; width: 1760px; height: 300px; display: none; }
+    #quizNode { top: 610px; left: 80px; width: 1760px; height: 340px; display: none; }
     #podiumNode { top: 120px; left: 220px; width: 1480px; height: 840px; display: none; }
     #cmdNode { top: 996px; left: 80px; width: 1760px; height: 56px; }
 
@@ -459,7 +458,7 @@
 
       if (st.phase === "podium") {
         quizNode.style.display = "none";
-        podiumNode.style.display = isEditMode ? "block" : "block";
+        podiumNode.style.display = "block";
         cmdNode.style.display = isEditMode ? "block" : "none";
         const rows = (st.top10 && st.top10.length) ? st.top10.slice(0, 10) : [{ username: "Noch keine Punkte", points: 0 }];
         document.getElementById("podiumList").innerHTML = rows.map((p, i) => `<div class="podium-row"><span>#${i + 1} ${p.username}</span><span>${p.points} Pkt</span></div>`).join("");
@@ -484,7 +483,7 @@
       }
 
       if (cmdNode) {
-        const showCmd = isEditMode || (!hideCmdsByParam && !hasActiveQuestion);
+        const showCmd = !hideCmdsByParam && (isEditMode || st.phase !== "podium");
         cmdNode.style.display = showCmd ? "block" : "none";
       }
     }
