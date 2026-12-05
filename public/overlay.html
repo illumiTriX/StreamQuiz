@@ -21,17 +21,18 @@
       position: absolute;
       transform-origin: top left;
     }
-    .stage-node.shape-pill {
+    .stage-node.shape-pill > .shape-target,
+    .stage-node.shape-pill .shape-target {
       border-radius: 999px !important;
     }
-    .stage-node.shape-compact {
+    .stage-node.shape-compact .shape-target {
       border-radius: 10px !important;
       padding: 8px 16px !important;
       font-size: 20px !important;
     }
 
     body.edit-mode .stage-node {
-      outline: 2px dashed rgba(251, 191, 36, 0.85);
+      outline: 2px dashed rgba(251, 191, 36, 0.9);
       outline-offset: 3px;
     }
     body.edit-mode .stage-node:hover {
@@ -44,7 +45,7 @@
       left: 0;
       gap: 6px;
       align-items: center;
-      background: rgba(9, 16, 43, 0.95);
+      background: rgba(9, 16, 43, 0.96);
       border: 1px solid #60a5fa;
       border-radius: 8px;
       padding: 3px 8px;
@@ -73,13 +74,13 @@
       position: absolute;
       right: -8px;
       bottom: -8px;
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       border-radius: 6px;
       background: #fbbf24;
       color: #09102b;
       border: 2px solid #09102b;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 900;
       align-items: center;
       justify-content: center;
@@ -90,6 +91,29 @@
     }
     body.edit-mode .resize-handle {
       display: flex;
+    }
+
+    .quick-edit-btn {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 9998;
+      background: rgba(9, 16, 43, 0.88);
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.7);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      opacity: 0.45;
+      transition: opacity 0.15s ease;
+    }
+    .quick-edit-btn:hover {
+      opacity: 1;
+    }
+    body.edit-mode .quick-edit-btn {
+      display: none;
     }
 
     .edit-toolbar {
@@ -123,12 +147,12 @@
     .edit-toolbar button.done { background: #059669; }
 
     /* Standard-Positionen & Styles auf 1920x1080 */
-    #metaNode { top: 36px; left: 60px; width: 420px; height: 56px; }
-    #timerNode { top: 36px; left: 890px; width: 140px; height: 56px; }
+    #metaNode { top: 36px; left: 60px; width: 460px; height: 58px; }
+    #timerNode { top: 36px; left: 890px; width: 140px; height: 58px; }
     #poolNode { top: 36px; left: 1340px; width: 520px; height: 74px; }
-    #quizNode { top: 610px; left: 80px; width: 1760px; height: 340px; display: none; }
+    #quizNode { top: 620px; left: 80px; width: 1760px; height: 315px; display: none; }
     #podiumNode { top: 120px; left: 220px; width: 1480px; height: 840px; display: none; }
-    #cmdNode { top: 996px; left: 80px; width: 1760px; height: 56px; }
+    #cmdNode { top: 965px; left: 80px; width: 1760px; height: 56px; }
 
     .pill { width: 100%; height: 100%; background: rgba(11, 20, 56, 0.94); border: 2px solid #60a5fa; border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
     .pool-box { width: 100%; height: 100%; background: rgba(11, 20, 56, 0.94); border: 2px solid #f59e0b; border-radius: 16px; padding: 12px 20px; display: flex; flex-direction: column; justify-content: center; }
@@ -137,8 +161,8 @@
     .bar-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); width: 0%; transition: width 0.25s ease; }
 
     .quiz-stage { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-    .question-box { background: linear-gradient(180deg, #101d4d 0%, #09102b 100%); border: 3px solid #60a5fa; border-radius: 22px; padding: 24px 36px; font-size: 32px; font-weight: 700; text-align: center; margin-bottom: 18px; }
-    .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+    .question-box { background: linear-gradient(180deg, #101d4d 0%, #09102b 100%); border: 3px solid #60a5fa; border-radius: 22px; padding: 22px 36px; font-size: 32px; font-weight: 700; text-align: center; margin-bottom: 16px; }
+    .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; }
     .ans { background: linear-gradient(90deg, #0d1942 0%, #172a6b 100%); border: 2px solid #3b82f6; border-radius: 16px; padding: 16px 24px; font-size: 25px; display: flex; justify-content: space-between; align-items: center; }
     .ans .letter { color: #fbbf24; font-weight: 800; margin-right: 12px; }
     .ans.eliminated { opacity: 0.15; }
@@ -178,6 +202,8 @@
   </style>
 </head>
 <body class="bg-transparent">
+  <button type="button" class="quick-edit-btn" id="quickEditBtn" onclick="setEditMode(true)" title="Layout direkt hier bearbeiten (Strg+E)">🛠️ Layout</button>
+
   <div class="edit-toolbar" id="editToolbar">
     <span>🛠️ Layout-Modus (Strg+E)</span>
     <button type="button" class="reset" onclick="resetOverlayLayout()">Reset Layout</button>
@@ -260,8 +286,15 @@
       }
     }
 
-    function saveLayout() {
+    async function persistLayoutToServer() {
       try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutMap)); } catch {}
+      try {
+        await fetch("/api/layout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ layout: layoutMap })
+        });
+      } catch {}
     }
 
     function applyNodeLayout(el) {
@@ -273,6 +306,11 @@
         if (typeof cfg.top === "number") el.style.top = `${cfg.top}px`;
         if (typeof cfg.width === "number") el.style.width = `${cfg.width}px`;
         if (typeof cfg.height === "number") el.style.height = `${cfg.height}px`;
+      } else {
+        el.style.left = "";
+        el.style.top = "";
+        el.style.width = "";
+        el.style.height = "";
       }
       const shape = cfg?.shape || "default";
       el.querySelectorAll(".shape-target").forEach((t) => {
@@ -290,8 +328,8 @@
       const cur = layoutMap[nodeId]?.shape || "default";
       const next = SHAPES[(SHAPES.indexOf(cur) + 1) % SHAPES.length];
       layoutMap[nodeId] = { ...(layoutMap[nodeId] || {}), shape: next };
-      saveLayout();
       applyNodeLayout(document.getElementById(nodeId));
+      persistLayoutToServer();
     };
 
     window.setEditMode = function (enabled) {
@@ -300,11 +338,17 @@
       if (lastState) renderPublicState(lastState);
     };
 
-    window.resetOverlayLayout = function () {
+    window.resetOverlayLayout = async function () {
       layoutMap = {};
-      saveLayout();
       try { localStorage.removeItem(LAYOUT_STORAGE_KEY); } catch {}
-      location.reload();
+      try {
+        await fetch("/api/layout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ layout: {} })
+        });
+      } catch {}
+      applyAllLayouts();
     };
 
     function initStageInteractions() {
@@ -386,7 +430,7 @@
       function finishDrag(e) {
         if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
         activeDrag = null;
-        saveLayout();
+        persistLayoutToServer();
       }
 
       window.addEventListener("pointerup", finishDrag);
@@ -498,6 +542,13 @@
           setDiag("");
           renderPublicState(st);
         });
+        socket.on("layout:update", (srvLayout) => {
+          if (srvLayout && typeof srvLayout === "object") {
+            layoutMap = srvLayout;
+            try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutMap)); } catch {}
+            applyAllLayouts();
+          }
+        });
       } catch {
         socket = null;
       }
@@ -505,8 +556,18 @@
 
     async function syncOverlayFallback() {
       try {
-        const res = await fetch(`/api/bootstrap?t=${Date.now()}`, { cache: "no-store" });
-        const data = await res.json();
+        const [bootRes, layRes] = await Promise.all([
+          fetch(`/api/bootstrap?t=${Date.now()}`, { cache: "no-store" }),
+          fetch(`/api/layout?t=${Date.now()}`, { cache: "no-store" }).catch(() => null)
+        ]);
+        const data = await bootRes.json();
+        if (layRes && layRes.ok) {
+          const layData = await layRes.json();
+          if (layData && layData.layout && Object.keys(layData.layout).length > 0) {
+            layoutMap = layData.layout;
+            applyAllLayouts();
+          }
+        }
         if (data && data.publicState) {
           setDiag("");
           renderPublicState(data.publicState);
